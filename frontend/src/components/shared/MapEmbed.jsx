@@ -1,10 +1,29 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import Map, { Marker, Popup, NavigationControl, FullscreenControl, Source, Layer } from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useStore } from '../../hooks/useStore';
 
-const STADIA_API_KEY = 'b95e9c8a-9839-4bcf-8836-83bad4afe0b2';
-const MAP_STYLE = `https://tiles.stadiamaps.com/styles/alidade_smooth.json?api_key=${STADIA_API_KEY}`;
+// OpenStreetMap raster tiles — no API key or account needed.
+// Usage policy (attribution required, no heavy/bulk use): https://operations.osmfoundation.org/policies/tiles/
+// For production traffic, point VITE_MAP_TILE_URL at a self-hosted or commercial
+// tile server (same {z}/{x}/{y} format) — no code change needed.
+const OSM_TILE_URL =
+  import.meta.env.VITE_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+const MAP_STYLE = {
+  version: 8,
+  sources: {
+    osm: {
+      type: 'raster',
+      tiles: [OSM_TILE_URL],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
+    },
+  },
+  layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+};
 
 function getDistance(lat1, lon1, lat2, lon2) {
   const p = 0.017453292519943295;
@@ -27,8 +46,8 @@ export default function MapEmbed({ targetHospitalId, height = '100%', showAllHos
     longitude: center.lng,
     latitude: center.lat,
     zoom: 12,
-    pitch: 45, // 2.5D building view
-    bearing: -17.6,
+    pitch: 0, // flat map: OSM raster tiles have no building geometry to extrude
+    bearing: 0,
   });
 
   const displayHospitals = useMemo(() => {
@@ -59,36 +78,6 @@ export default function MapEmbed({ targetHospitalId, height = '100%', showAllHos
     return hospitals.slice(0, 15);
   }, [hospitals, showAllHospitals, targetHospitalId, ambulances]);
 
-  const handleMapLoad = useCallback((evt) => {
-    const map = evt.target;
-    // Add 3D buildings layer for Stadia Maps
-    if (!map.getLayer('3d-buildings')) {
-      map.addLayer(
-        {
-          id: '3d-buildings',
-          source: 'openmaptiles',
-          'source-layer': 'building',
-          type: 'fill-extrusion',
-          minzoom: 15,
-          paint: {
-            'fill-extrusion-color': '#e4e0df',
-            'fill-extrusion-height': [
-              'interpolate', ['linear'], ['zoom'],
-              15, 0,
-              15.05, ['get', 'render_height']
-            ],
-            'fill-extrusion-base': [
-              'interpolate', ['linear'], ['zoom'],
-              15, 0,
-              15.05, ['get', 'render_min_height']
-            ],
-            'fill-extrusion-opacity': 0.8,
-          },
-        }
-      );
-    }
-  }, []);
-
   return (
     <div style={{ height, width: '100%', position: 'relative' }}>
       <Map
@@ -96,7 +85,7 @@ export default function MapEmbed({ targetHospitalId, height = '100%', showAllHos
         onMove={evt => setViewState(evt.viewState)}
         style={{ width: '100%', height: '100%' }}
         mapStyle={MAP_STYLE}
-        onLoad={handleMapLoad}
+        maxZoom={19}
       >
         <NavigationControl position="top-right" />
         <FullscreenControl position="top-right" />
