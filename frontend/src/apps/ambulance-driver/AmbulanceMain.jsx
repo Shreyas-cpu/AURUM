@@ -26,6 +26,22 @@ function ETATimer({ initialMin }) {
   );
 }
 
+// Live distance / ETA from the ambulance's real position (replaces the old fixed 9:00 / 4.2 km)
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const p = Math.PI / 180;
+  const a = 0.5 - Math.cos((lat2 - lat1) * p) / 2 + Math.cos(lat1 * p) * Math.cos(lat2 * p) * (1 - Math.cos((lng2 - lng1) * p)) / 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+function LiveETA({ sec }) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return (
+    <div className="font-mono font-black tabular-nums" style={{ fontSize: 48, color: sec < 120 ? '#e84545' : '#10b981', letterSpacing: '-2px', lineHeight: 1 }}>
+      {m}:{s.toString().padStart(2, '0')}
+    </div>
+  );
+}
+
 // ─── STANDBY SCREEN ──────────────────────────────────────────────────────────
 function StandbyScreen({ onPickup }) {
   const [time, setTime] = useState(new Date());
@@ -129,6 +145,12 @@ function NavigationScreen({ patient, hospital, routing, onArrive }) {
   const [showShap, setShowShap] = useState(false);
   const [rerouteAlert, setRerouteAlert] = useState(false);
   const hospitals = useStore(s => s.hospitals);
+  const simActive = useStore(s => !!s.simStage);
+  const liveAmb = useStore(s => s.ambulances.find(a => a.id === s.activeAmbulanceId));
+  const km = liveAmb && hospital && liveAmb.current_lat != null && hospital.lat != null
+    ? haversineKm(Number(liveAmb.current_lat), Number(liveAmb.current_lng), Number(hospital.lat), Number(hospital.lng))
+    : null;
+  const etaSec = km != null ? Math.max(0, Math.round((km / 30) * 3600)) : null;  // ~30 km/h city speed
 
   const srs = patient?.survivability_score || 0.71;
   const srsColor = srs >= 0.75 ? '#10b981' : srs >= 0.5 ? '#f59e0b' : '#e84545';
@@ -141,7 +163,7 @@ function NavigationScreen({ patient, hospital, routing, onArrive }) {
 
       {/* ── Map (top 60%) ─────────────────────────────────────────── */}
       <div style={{ width: '60%', height: '100%', flexShrink: 0, position: 'relative', borderLeft: '1px solid #1e2d3d' }}>
-        <MapEmbed targetHospitalId={hospital?.id} height="100%" showAllHospitals={true} />
+        <MapEmbed targetHospitalId={hospital?.id} height="100%" showAllHospitals={false} follow />
 
         {/* Vitals strip overlay */}
         <div className="absolute bottom-3 left-3 right-3 z-10 flex gap-2">
@@ -176,9 +198,9 @@ function NavigationScreen({ patient, hospital, routing, onArrive }) {
               </div>
             </div>
             <div className="text-right">
-              <ETATimer initialMin={9} />
+              {etaSec != null ? <LiveETA sec={etaSec} /> : <ETATimer initialMin={9} />}
               <div className="text-[9px] mt-1" style={{ color: '#7a8a9a' }}>ETA</div>
-              <div className="text-[10px] font-mono font-semibold mt-0.5" style={{ color: '#f59e0b' }}>4.2 km</div>
+              <div className="text-[10px] font-mono font-semibold mt-0.5" style={{ color: '#f59e0b' }}>{km != null ? `${km.toFixed(1)} km` : '4.2 km'}</div>
             </div>
           </div>
 
@@ -239,7 +261,7 @@ function NavigationScreen({ patient, hospital, routing, onArrive }) {
 
         {/* Accept + Arrive buttons */}
         <div className="px-4 py-3 flex gap-2">
-          {!accepted ? (
+          {!accepted && !simActive ? (
             <button onClick={() => setAccepted(true)}
               className="flex-1 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
               style={{ background: 'rgba(16,185,129,0.2)', color: '#10b981', border: '1px solid rgba(16,185,129,0.4)' }}>
@@ -251,11 +273,13 @@ function NavigationScreen({ patient, hospital, routing, onArrive }) {
               <CheckCircle size={16} /> En Route ✓
             </div>
           )}
-          <button onClick={onArrive}
-            className="px-4 py-3.5 rounded-xl font-bold text-sm"
-            style={{ background: '#151d26', color: '#7a8a9a', border: '1px solid #1e2d3d' }}>
-            Arrived
-          </button>
+          {!simActive && (
+            <button onClick={onArrive}
+              className="px-4 py-3.5 rounded-xl font-bold text-sm"
+              style={{ background: '#151d26', color: '#7a8a9a', border: '1px solid #1e2d3d' }}>
+              Arrived
+            </button>
+          )}
         </div>
       </div>
 
@@ -302,7 +326,7 @@ function ScenePhaseScreen({ status, patient }) {
         {patient && <div className="text-xs mt-1" style={{ color: '#7a8a9a' }}>{patient.age} y {patient.sex} · {patient.chief_complaint}</div>}
       </div>
       <div className="flex-1" style={{ minHeight: 320 }}>
-        <MapEmbed height="100%" showAllHospitals={false} />
+        <MapEmbed height="100%" showAllHospitals={false} follow />
       </div>
     </div>
   );

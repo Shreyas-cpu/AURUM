@@ -4,6 +4,7 @@ import { Activity, AlertTriangle, Power, Wifi, WifiOff, AlertOctagon } from 'luc
 import { useStore } from '../../hooks/useStore';
 import { SEVERITY_MAP } from '../../data/mockData';
 import { useAmbulanceLocationBroadcast } from '../../hooks/useSocket';
+import RerouteDecision from '../../components/shared/RerouteDecision';
 
 // ─── Login Screen ─────────────────────────────────────────────────────────────
 function LoginScreen({ onLogin }) {
@@ -144,6 +145,7 @@ export default function AmbulanceLayout() {
       style={{ background: '#080c10', color: '#e8ecef' }}>
       {rerouteNotification && <RerouteModal />}
       {dispatchAlert && <DispatchModal />}
+      <RerouteDecision party="driver" />
       
       {/* ── Top Bar ─────────────────────────────────────────────── */}
       <header className="h-14 shrink-0 flex items-center justify-between px-4 border-b"

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Map, { Marker, Popup, NavigationControl, FullscreenControl, Source, Layer } from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useStore } from '../../hooks/useStore';
@@ -33,7 +33,7 @@ function getDistance(lat1, lon1, lat2, lon2) {
   return 12742 * Math.asin(Math.sqrt(a)); 
 }
 
-export default function MapEmbed({ targetHospitalId, height = '100%', showAllHospitals = true }) {
+export default function MapEmbed({ targetHospitalId, height = '100%', showAllHospitals = true, follow = false }) {
   const hospitals = useStore(s => s.hospitals);
   const ambulances = useStore(s => s.ambulances);
   const patients = useStore(s => s.patients);
@@ -49,6 +49,21 @@ export default function MapEmbed({ targetHospitalId, height = '100%', showAllHos
     pitch: 0, // flat map: OSM raster tiles have no building geometry to extrude
     bearing: 0,
   });
+
+  // Driver view: keep the active ambulance centred and zoomed in so its movement is visible.
+  const activeAmbId = useStore(s => s.activeAmbulanceId);
+  const followAmb = ambulances.find(a => a.id === activeAmbId);
+  const zoomedRef = useRef(false);
+  useEffect(() => {
+    if (!follow || !followAmb || followAmb.current_lat == null) return;
+    setViewState(v => ({
+      ...v,
+      longitude: Number(followAmb.current_lng),
+      latitude: Number(followAmb.current_lat),
+      zoom: zoomedRef.current ? v.zoom : 14.5,
+    }));
+    zoomedRef.current = true;
+  }, [follow, followAmb?.current_lat, followAmb?.current_lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const displayHospitals = useMemo(() => {
     // If showAllHospitals is on, limits don't apply

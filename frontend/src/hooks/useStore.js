@@ -245,6 +245,8 @@ export const useStore = create((set, get) => ({
   diagnosis: null,
   dispatchAlert: null,
   handover: null,
+  reroute: null,  // live driver/patient consent state for a proposed hospital change
+  sendDecision: (party, choice) => { const ws = get().ws; if (ws) ws.emit('sim:decision', { party, choice }); },
   gate: null,   // {name, hint} while the demo waits for the presenter to press the glowing button
   sendAdvance: (name) => { const ws = get().ws; if (ws) ws.emit('sim:advance', { gate: name }); },
   dismissDispatchAlert: () => { get().sendAdvance('accept_dispatch'); set({ dispatchAlert: null }); },
@@ -378,13 +380,19 @@ export const useStore = create((set, get) => ({
           });
           get().addRoutingEvent({ ...data, event_type: 'reroute' });
           get().addNotification({
-            type: 'critical',
-            title: 'ROUTE CHANGED',
+            type: 'alert',
+            title: 'Route updated',
             message: data.reason || `Patient ${data.patient_code || data.patient_id} rerouted to ${data.hospital_name}.`,
           });
         });
         // ── Live demo pipeline events ──
         socket.on('sim:gate', (d) => set({ gate: d.name ? d : null }));
+        socket.on('reroute:proposal', (d) => set({ reroute: { ...d, startedAt: Date.now(), driver: null, patient: null, result: null } }));
+        socket.on('reroute:status', (d) => set(state => state.reroute ? { reroute: { ...state.reroute, driver: d.driver, patient: d.patient } } : {}));
+        socket.on('reroute:result', (d) => {
+          set(state => state.reroute ? { reroute: { ...state.reroute, driver: d.driver, patient: d.patient, result: d } } : {});
+          setTimeout(() => set(state => state.reroute?.result?.proposal_id === d.proposal_id ? { reroute: null } : {}), 3400);
+        });
         socket.on('sim:stage', (d) => set({
           simStage: d,
           ...(d.step === 1 ? { handover: null, diagnosis: null, dispatchAlert: null } : {}),

@@ -55,3 +55,10 @@ A floating **stage banner** (7 steps) appears on every screen so the audience al
 - [x] Ambulance: dispatch alert modal, scene screen, working ROUTE CHANGED modal (title-case bug fixed)
 - [x] Hospital: handover modal
 - [x] Sim ambulance id = `amb-002` so logging in as AMB-002 just works
+
+## Update — Step 6 is now a joint driver + patient decision
+- When diagnosis finishes, **both the Driver screen and the Patient Monitor screen** show "Change hospital?" with a **15 s countdown** and live status chips (Driver / Patient).
+- **Any decline → keep the original hospital** (Jehangir). **No objection for 15 s, or both accept → switch** to Ruby Hall.
+- Both panels then show the outcome card, then the ambulance continues to the chosen hospital; the handover (step 7) happens there. If the original hospital is kept, the handover note says the cath-lab transfer still has to be arranged (SRS 58 % instead of 74 %).
+- Driver screen improvements: map zooms to and follows the ambulance, only the relevant hospital is drawn, ETA and distance are computed from the live position, "Accept Route" / "Arrived" are hidden during the demo, the stage banner is a compact pill (click to expand).
+- Tested server-side: patient declines → keep · both accept → switch after ~1 s · nobody responds → switch after exactly 15.0 s.

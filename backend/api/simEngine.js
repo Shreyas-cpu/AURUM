@@ -58,7 +58,7 @@ function emitAndRemember(io, ev, payload) {
 }
 
 export const replaySim01 = (socket) => {
-  const order = ['incident:logged', 'sim:stage', 'sim:gate', 'routing:decision', 'ambulance:status', 'routeLoc', 'routing:reroute', 'lastLoc', 'vitals:update', 'diagnosis:update', 'handover:complete', 'hospital:status_update'];
+  const order = ['incident:logged', 'sim:stage', 'sim:gate', 'routing:decision', 'routeLoc', 'routing:reroute', 'ambulance:status', 'lastLoc', 'vitals:update', 'diagnosis:update', 'handover:complete', 'hospital:status_update'];
   for (const key of order) {
     const payload = replay[key];
     if (!payload) continue;
@@ -149,6 +149,34 @@ const gate = (io, name, hint, timeoutMs = 30000) => new Promise(resolve => {
   timers.push(setTimeout(done, timeoutMs));
 });
 export const advanceSim01 = (name) => { if (gates[name]) gates[name](); };
+
+// Reroute consent: BOTH the driver and the patient get 15 s. Any decline keeps the current hospital;
+// no objection (or both accepting) switches to the new one.
+const DECISION_WINDOW_MS = 15000;
+let rerouteDecision = null;
+const proposeReroute = (io, proposal) => new Promise(resolve => {
+  const state = { driver: null, patient: null };
+  const finish = (outcome, reason) => {
+    if (!rerouteDecision) return;
+    rerouteDecision = null;
+    emitAndRemember(io, 'reroute:result', { proposal_id: proposal.proposal_id, outcome, reason, ...state });
+    emitAndRemember(io, 'sim:gate', { name: null });
+    resolve({ outcome, reason });
+  };
+  rerouteDecision = {
+    apply: (party, choice) => {
+      if (!['driver', 'patient'].includes(party) || !['accept', 'decline'].includes(choice) || state[party]) return;
+      state[party] = choice;
+      emitAndRemember(io, 'reroute:status', { proposal_id: proposal.proposal_id, ...state });
+      if (choice === 'decline') finish('keep', `${party === 'driver' ? 'Driver' : 'Patient'} declined the change`);
+      else if (state.driver === 'accept' && state.patient === 'accept') finish('switch', 'Driver and patient both accepted');
+    },
+  };
+  emitAndRemember(io, 'reroute:proposal', { ...proposal, deadline_ms: DECISION_WINDOW_MS, driver: null, patient: null });
+  emitAndRemember(io, 'sim:gate', { name: 'reroute_decision', hint: 'Driver and Patient screens: accept or decline the new hospital (15 s — no objection = switch)' });
+  timers.push(setTimeout(() => finish('switch', 'No objection within 15 seconds'), DECISION_WINDOW_MS));
+});
+export const decideReroute = (party, choice) => rerouteDecision?.apply(party, choice);
 
 export const runSim01 = (io) => {
   console.log("▶️ Initiating Sim_01: Severe Heart Attack (Myocardial Infarction)");
@@ -264,47 +292,74 @@ export const runSim01 = (io) => {
     });
     await sleep(1500);
 
-    // STAGE 6 — reroute from the live position; wait for the driver to acknowledge
+    // STAGE 6 — destination change proposed: the driver AND the patient decide (15 s)
     const from = { ...simState.pos };
     const routeToH1 = await getRoute(from.lat, from.lng, h1.lat, h1.lng);
-    stopAnim("Sim_01_Anim2");
+    stopAnim("Sim_01_Anim2");               // hold position while they decide
     const now = simState.pos;
     routeToH1[0] = [now.lng, now.lat];
-    stage(io, 6, 'Diagnosis complete → re-routing', 'Cath lab needed. Nearest hospital has none, so NEXUS re-routes to Ruby Hall Clinic.');
-    emitAndRemember(io, 'routing:reroute', {
-      sim_id: "Sim_01",
-      reason: "Diagnosis: STEMI. Patient needs a Cath Lab and Cardiologist, which the nearest hospital does not have. Re-routing to Ruby Hall Clinic.",
-      patient_id: MOCK_PATIENT.id,
-      patient_code: MOCK_PATIENT.session_code,
-      routed_to_hospital_id: h1.id,
-      hospital_name: h1.name,
-      survivability_score: 0.74,
-      new_assigned_hospital: h1,
-      patient: MOCK_PATIENT,
-      ambulance: { ...MOCK_AMBULANCE, route: routeToH1, current_lat: now.lat, current_lng: now.lng, assigned_hospital_id: h1.id }
+    stage(io, 6, 'Diagnosis complete → destination change proposed', 'Ruby Hall has the cath lab. Driver and patient must agree: any objection keeps the current hospital (15 s).');
+    const { outcome, reason } = await proposeReroute(io, {
+      proposal_id: 'RR-' + Date.now(),
+      from_hospital: h2.name, to_hospital: h1.name,
+      reason: 'Diagnosis: STEMI. Needs a Cath Lab and Cardiologist, which ' + h2.name + ' does not have.',
     });
-    await gate(io, 'ack_reroute', 'Ambulance screen: tap the glowing ACKNOWLEDGE button');
-    ActiveSimulations.set("Sim_01_Anim3", animateAmbulance(io, MOCK_AMBULANCE.id, routeToH1, 14000));
-    await sleep(14000);
+    await sleep(3500);                      // let both panels show the outcome
 
-    // STAGE 7 — arrival & handover; wait for the hospital to accept
+    let dest;
+    if (outcome === 'switch') {
+      dest = h1;
+      stage(io, 6, 'Re-routing to ' + h1.name, 'Agreed. NEXUS re-routes the ambulance to the cath-lab hospital.');
+      emitAndRemember(io, 'routing:reroute', {
+        sim_id: "Sim_01",
+        reason: "Driver and patient agreed. Re-routing to " + h1.name + " (Cath Lab + Cardiologist).",
+        patient_id: MOCK_PATIENT.id,
+        patient_code: MOCK_PATIENT.session_code,
+        routed_to_hospital_id: h1.id,
+        hospital_name: h1.name,
+        survivability_score: 0.74,
+        new_assigned_hospital: h1,
+        patient: MOCK_PATIENT,
+        ambulance: { ...MOCK_AMBULANCE, route: routeToH1, current_lat: now.lat, current_lng: now.lng, assigned_hospital_id: h1.id }
+      });
+      ActiveSimulations.set("Sim_01_Anim3", animateAmbulance(io, MOCK_AMBULANCE.id, routeToH1, 14000));
+      await sleep(14000);
+    } else {
+      dest = h2;
+      stage(io, 6, 'Re-route declined — continuing to ' + h2.name, reason + '. The decision is respected: the ambulance continues to the original hospital.');
+      const routeBack = await getRoute(now.lat, now.lng, h2.lat, h2.lng);
+      const pos2 = simState.pos;
+      routeBack[0] = [pos2.lng, pos2.lat];
+      emitAndRemember(io, 'ambulance:location_broadcast', {
+        ambulance_id: MOCK_AMBULANCE.id, lat: pos2.lat, lng: pos2.lng, assigned_hospital_id: h2.id, route: routeBack
+      });
+      ActiveSimulations.set("Sim_01_Anim3", animateAmbulance(io, MOCK_AMBULANCE.id, routeBack, 9000));
+      await sleep(9000);
+    }
+
+    // STAGE 7 — arrival & handover at the chosen hospital; wait for acceptance
     stopAnim("Sim_01_Vitals");
-    stage(io, 7, 'Arrived — handover to hospital', 'Patient details and diagnosis handed over to the Ruby Hall team.');
-    emitAndRemember(io, 'ambulance:location_broadcast', { ambulance_id: MOCK_AMBULANCE.id, lat: h1.lat, lng: h1.lng });
-    status('at_hospital', h1.id);
+    stage(io, 7, 'Arrived — handover to ' + dest.name, outcome === 'switch'
+      ? 'Patient details and diagnosis handed over to the cath-lab team.'
+      : 'Handed over at the original hospital. Cath-lab transfer will have to be arranged.');
+    emitAndRemember(io, 'ambulance:location_broadcast', { ambulance_id: MOCK_AMBULANCE.id, lat: dest.lat, lng: dest.lng });
+    status('at_hospital', dest.id);
     emitAndRemember(io, 'handover:complete', {
-      hospital_id: h1.id, hospital_name: h1.name, incident_id: incident.incident_id,
+      hospital_id: dest.id, hospital_name: dest.name, incident_id: incident.incident_id,
       patient: MOCK_PATIENT, diagnosis: 'Acute anterior STEMI',
-      care_needs: ['Cath lab (immediate)', 'Cardiologist', 'ICU bed'],
+      care_needs: outcome === 'switch'
+        ? ['Cath lab (immediate)', 'Cardiologist', 'ICU bed']
+        : ['Cath lab NOT available here: transfer to ' + h1.name + ' required', 'Cardiologist (on call)', 'ICU bed'],
+      note: outcome === 'switch' ? null : reason + '. Original destination kept.',
       vitals: { heart_rate: Math.round(hr), systolic_bp: MOCK_PATIENT.systolic_bp, diastolic_bp: MOCK_PATIENT.diastolic_bp, spo2: parseFloat(spo2.toFixed(1)), gcs_score: MOCK_PATIENT.gcs_score },
-      survivability_score: 0.74,
+      survivability_score: outcome === 'switch' ? 0.74 : 0.58,
       interventions: ['Aspirin 300 mg', 'IV access x2', 'Oxygen 4 L/min', '12-lead ECG sent'],
       ambulance: MOCK_AMBULANCE.call_sign, handed_at: new Date().toISOString(),
     });
-    emitAndRemember(io, 'hospital:status_update', { id: h1.id, message: "ARRIVED: Cath lab team on standby." });
+    emitAndRemember(io, 'hospital:status_update', { id: dest.id, message: "ARRIVED: Team on standby." });
     await gate(io, 'accept_patient', 'Hospital screen: tap the glowing ACCEPT PATIENT button');
 
-    stage(io, 7, 'Handover complete', 'Incident INC-2026-0147 closed. Patient accepted by Ruby Hall Clinic.', { done: true });
+    stage(io, 7, 'Handover complete', 'Incident INC-2026-0147 closed. Patient accepted by ' + dest.name + '.', { done: true });
     await sleep(2000);
     stopSim01();
   })().catch(e => console.error('Sim_01 failed:', e));
@@ -316,6 +371,7 @@ export const stopSim01 = () => {
   timers.forEach(clearTimeout);
   timers.length = 0;
   Object.keys(gates).forEach(k => delete gates[k]);
+  rerouteDecision = null;
   for (const value of ActiveSimulations.values()) {
     if (value && value !== true) clearInterval(value);
   }
