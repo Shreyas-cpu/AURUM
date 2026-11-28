@@ -2,7 +2,7 @@ import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
-import { runSim01, stopSim01 } from './simEngine.js';
+import { runSim01, stopSim01, replaySim01 } from './simEngine.js';
 import pkg from 'pg';
 const { Pool } = pkg;
 
@@ -161,6 +161,7 @@ app.post('/api/internal/broadcast', (req, res) => {
 
 io.on('connection', (socket) => {
   console.log(`⚡ Connected: ${socket.id}`);
+  replaySim01(socket); // late-joining tabs catch up with a running simulation
 
   // Device can push location over websocket directly too
   socket.on('ambulance:location', (data) => {

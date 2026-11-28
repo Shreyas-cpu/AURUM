@@ -43,6 +43,29 @@ const ActiveSimulations = new Map();
 const timers = [];                       // every setTimeout, so stopSim01() can cancel them
 const simState = { pos: null };          // last broadcast ambulance position {lat, lng}
 
+// Latest state of the running scenario, replayed to tabs that connect (or refresh) mid-simulation
+const replay = {};
+function emitAndRemember(io, ev, payload) {
+  if (ev === 'ambulance:location_broadcast') {
+    if (payload.route) replay.routeLoc = payload; else replay.lastLoc = payload;
+  } else if (ev === 'routing:reroute') {
+    delete replay.routeLoc;               // the reroute carries the current route
+    replay[ev] = payload;
+  } else {
+    replay[ev] = payload;
+  }
+  io.emit(ev, payload);
+}
+
+export const replaySim01 = (socket) => {
+  const order = ['routing:decision', 'ambulance:status', 'routeLoc', 'routing:reroute', 'lastLoc', 'vitals:update', 'hospital:status_update'];
+  for (const key of order) {
+    const payload = replay[key];
+    if (!payload) continue;
+    socket.emit(key === 'routeLoc' || key === 'lastLoc' ? 'ambulance:location_broadcast' : key, payload);
+  }
+};
+
 const OSRM_URL = process.env.OSRM_URL || 'https://router.project-osrm.org';
 
 // Fake City Route Generator - zig-zag L-shaped pathway (fallback only, used when OSRM is unreachable)
@@ -100,7 +123,7 @@ function animateAmbulance(io, ambId, routeCoords, totalDurationMs) {
     const lng = routeCoords[seg][0] + (routeCoords[seg + 1][0] - routeCoords[seg][0]) * f;
     const lat = routeCoords[seg][1] + (routeCoords[seg + 1][1] - routeCoords[seg][1]) * f;
     simState.pos = { lat, lng };
-    io.emit('ambulance:location_broadcast', { ambulance_id: ambId, lat, lng });
+    emitAndRemember(io, 'ambulance:location_broadcast', { ambulance_id: ambId, lat, lng });
     if (t >= 1) clearInterval(id);
   }, 100);
   return id;
@@ -112,6 +135,7 @@ export const runSim01 = (io) => {
   // Re-running restarts the scenario instead of silently doing nothing
   if (ActiveSimulations.size > 0 || timers.length > 0) stopSim01();
   ActiveSimulations.set("Sim_01", true);
+  Object.keys(replay).forEach(k => delete replay[k]);
 
   const sceneLat = MOCK_PATIENT.lat;
   const sceneLng = MOCK_PATIENT.lng;
@@ -133,7 +157,7 @@ export const runSim01 = (io) => {
   // 1. Dispatch: ambulance heads to the patient (T+2s)
   later(2000, async () => {
     const routeToScene = await routeToScenePromise;
-    io.emit('routing:decision', {
+    emitAndRemember(io, 'routing:decision', {
       sim_id: "Sim_01",
       patient_id: MOCK_PATIENT.id,
       patient_code: MOCK_PATIENT.session_code,
@@ -158,8 +182,8 @@ export const runSim01 = (io) => {
     const routeToH2 = await routeToH2Promise;
     console.log("📣 Patient Loaded. Streaming vitals and heading to Jehangir.");
     stopAnim("Sim_01_Anim1");
-    io.emit('ambulance:status', { ambulance_id: MOCK_AMBULANCE.id, status: "en_route_to_hospital", assigned_hospital_id: h2.id });
-    io.emit('ambulance:location_broadcast', {
+    emitAndRemember(io, 'ambulance:status', { ambulance_id: MOCK_AMBULANCE.id, status: "en_route_to_hospital", assigned_hospital_id: h2.id });
+    emitAndRemember(io, 'ambulance:location_broadcast', {
       ambulance_id: MOCK_AMBULANCE.id,
       lat: sceneLat,
       lng: sceneLng,
@@ -174,7 +198,7 @@ export const runSim01 = (io) => {
     ActiveSimulations.set("Sim_01_Vitals", setInterval(() => {
       hr = Math.min(185, hr + Math.floor(Math.random() * 5));
       spo2 = Math.max(82, spo2 - Math.random() * 1.5);
-      io.emit('vitals:update', {
+      emitAndRemember(io, 'vitals:update', {
         patient_id: MOCK_PATIENT.id,
         vitals: {
           patient_id: MOCK_PATIENT.id, source: 'sim',
@@ -195,7 +219,7 @@ export const runSim01 = (io) => {
     const now = simState.pos;
     routeToH1[0] = [now.lng, now.lat]; // continue seamlessly from the live position
 
-    io.emit('routing:reroute', {
+    emitAndRemember(io, 'routing:reroute', {
       sim_id: "Sim_01",
       reason: "🚨 CRITICAL VITALS: Patient requires immediate Cardiologist & Cath Lab. Cath Lab at previous destination occupied.",
       patient_id: MOCK_PATIENT.id,
@@ -213,8 +237,8 @@ export const runSim01 = (io) => {
 
   // 4. Arrived (T+36s)
   later(36000, async () => {
-    io.emit('ambulance:location_broadcast', { ambulance_id: MOCK_AMBULANCE.id, lat: h1.lat, lng: h1.lng });
-    io.emit('hospital:status_update', { id: "H-SIM-01", message: "ARRIVED: Requesting Stretcher and Cardiac Defibrillator." });
+    emitAndRemember(io, 'ambulance:location_broadcast', { ambulance_id: MOCK_AMBULANCE.id, lat: h1.lat, lng: h1.lng });
+    emitAndRemember(io, 'hospital:status_update', { id: "H-SIM-01", message: "ARRIVED: Requesting Stretcher and Cardiac Defibrillator." });
     console.log("📣 Arrived at Ruby Hall");
     stopSim01();
   });
