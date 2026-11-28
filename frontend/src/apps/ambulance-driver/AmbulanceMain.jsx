@@ -288,6 +288,26 @@ function NavigationScreen({ patient, hospital, routing, onArrive }) {
   );
 }
 
+// ─── SCENE PHASE SCREEN (responding to patient / patient on board) ───────────
+function ScenePhaseScreen({ status, patient }) {
+  const onScene = status === 'on_scene';
+  const accent = onScene ? '#f59e0b' : '#e84545';
+  return (
+    <div className="h-full flex flex-col" style={{ background: '#060a0e' }}>
+      <div className="px-5 py-4 border-b" style={{ borderColor: '#1e2d3d', background: `${accent}18` }}>
+        <div className="text-[10px] font-bold uppercase tracking-widest" style={{ color: accent }}>{onScene ? 'On scene' : 'Responding'}</div>
+        <div className="text-2xl font-black" style={{ color: '#e8ecef', letterSpacing: '-0.02em' }}>
+          {onScene ? 'Patient on board — loading' : 'Proceeding to patient'}
+        </div>
+        {patient && <div className="text-xs mt-1" style={{ color: '#7a8a9a' }}>{patient.age} y {patient.sex} · {patient.chief_complaint}</div>}
+      </div>
+      <div className="flex-1" style={{ minHeight: 320 }}>
+        <MapEmbed height="100%" showAllHospitals={false} />
+      </div>
+    </div>
+  );
+}
+
 // ─── Main: Status-Flow Controller ────────────────────────────────────────────
 export default function AmbulanceMain() {
   const hospitals  = useStore(s => s.hospitals);
@@ -305,9 +325,14 @@ export default function AmbulanceMain() {
 
   // Status determines which screen is shown
   const status = ambulance?.status || 'idle';
+  const simStage = useStore(s => s.simStage);
   const setStatus = (st) => updateAmbulanceStatus(activeAmbId, st);
   if (status === 'at_hospital') {
     return <HandoverScreen hospital={hospital} onConfirm={() => setTimeout(() => setStatus('idle'), 2000)} />;
+  }
+
+  if (simStage && (status === 'en_route_to_scene' || status === 'on_scene')) {
+    return <ScenePhaseScreen status={status} patient={patient} />;
   }
 
   // en_route_to_hospital (navigation screen)

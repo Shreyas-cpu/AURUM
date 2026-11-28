@@ -239,6 +239,15 @@ export const useStore = create((set, get) => ({
   isRunningApex: false,
   lastApexResult: null,
 
+  // ─── Live demo pipeline state ────────────────────────────────────────
+  simStage: null,
+  liveIncidents: [],
+  diagnosis: null,
+  dispatchAlert: null,
+  handover: null,
+  dismissDispatchAlert: () => set({ dispatchAlert: null }),
+  dismissHandover: () => set({ handover: null }),
+
   initStore: () => {
     // Try to fetch from backend, but don't fail if unavailable
     get().fetchHospitals();
@@ -368,10 +377,36 @@ export const useStore = create((set, get) => ({
           get().addRoutingEvent({ ...data, event_type: 'reroute' });
           get().addNotification({
             type: 'critical',
-            title: 'Route Changed',
+            title: 'ROUTE CHANGED',
             message: data.reason || `Patient ${data.patient_code || data.patient_id} rerouted to ${data.hospital_name}.`,
           });
         });
+        // ── Live demo pipeline events ──
+        socket.on('sim:stage', (d) => set({
+          simStage: d,
+          ...(d.step === 1 ? { handover: null, diagnosis: null, dispatchAlert: null } : {}),
+        }));
+        socket.on('incident:logged', (d) => {
+          set(state => ({ liveIncidents: [d, ...state.liveIncidents.filter(i => i.incident_id !== d.incident_id)] }));
+          get().addNotification({ type: 'alert', title: 'Incident Logged', message: `${d.incident_id}: ${d.type} — ${d.location}` });
+        });
+        socket.on('ambulance:dispatch_alert', (d) => set({ dispatchAlert: d }));
+        socket.on('diagnosis:update', (d) => {
+          set(state => d.phase !== 'complete' ? { diagnosis: d } : {
+            diagnosis: d,
+            lastApexResult: {
+              predicted_severity: d.predicted_severity,
+              predicted_care_needs: d.predicted_care_needs,
+              survivability_score: d.survivability_score,
+              shap_explanation: d.shap_explanation,
+            },
+            patients: state.patients.map(p => p.id === d.patient_id
+              ? { ...p, predicted_severity: d.predicted_severity, predicted_care_needs: d.predicted_care_needs, survivability_score: d.survivability_score }
+              : p),
+          });
+          if (d.phase === 'complete') get().addNotification({ type: 'alert', title: 'Diagnosis complete', message: d.label });
+        });
+        socket.on('handover:complete', (d) => set({ handover: d }));
         socket.on('mce:triggered', (data) => {
           console.log('[AURUM] ⚡ MCE Batch Routed:', data);
           get().triggerMCE(data.event_id, data.patient_ids, data.assignments);

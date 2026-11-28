@@ -7,7 +7,7 @@ import { useAmbulanceLocationBroadcast } from '../../hooks/useSocket';
 
 // ─── Login Screen ─────────────────────────────────────────────────────────────
 function LoginScreen({ onLogin }) {
-  const [callSign, setCallSign] = useState('AMB-001');
+  const [callSign, setCallSign] = useState('AMB-002');
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -88,6 +88,28 @@ export default function AmbulanceLayout() {
 
   const notifications = useStore(s => s.notifications);
   const dismissNotification = useStore(s => s.dismissNotification);
+  const dispatchAlert = useStore(s => s.dispatchAlert);
+  const dismissDispatchAlert = useStore(s => s.dismissDispatchAlert);
+
+  const DispatchModal = () => (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
+      <div className="w-full max-w-md rounded-2xl p-8 flex flex-col items-center text-center"
+        style={{ background: '#1a0505', border: '2px solid #e84545', boxShadow: '0 0 80px rgba(232,69,69,0.4)' }}>
+        <div className="text-[11px] font-black uppercase tracking-widest mb-2 animate-pulse" style={{ color: '#e84545' }}>New emergency dispatch</div>
+        <h1 className="text-3xl font-black mb-1" style={{ color: '#fecaca' }}>{dispatchAlert?.incident?.type}</h1>
+        <p className="text-sm mb-1" style={{ color: '#fca5a5' }}>{dispatchAlert?.incident?.location}</p>
+        <p className="text-xs mb-6" style={{ color: '#9aa8b6' }}>
+          {dispatchAlert?.incident?.age} y {dispatchAlert?.incident?.sex} · {dispatchAlert?.incident?.complaint}<br />
+          ID {dispatchAlert?.incident?.incident_id} · ETA {dispatchAlert?.eta_min} min
+        </p>
+        <button onClick={dismissDispatchAlert}
+          className="w-full py-4 text-white font-bold text-xl rounded-xl"
+          style={{ background: '#e84545', boxShadow: '0 0 20px rgba(232,69,69,0.5)' }}>
+          ACCEPT &amp; GO
+        </button>
+      </div>
+    </div>
+  );
   
   // Find critical reroute notifications
   const rerouteNotification = notifications.find(n => n.type === 'critical' && n.title === 'ROUTE CHANGED');
@@ -121,6 +143,7 @@ export default function AmbulanceLayout() {
     <div className="flex flex-col h-screen overflow-hidden relative"
       style={{ background: '#080c10', color: '#e8ecef' }}>
       {rerouteNotification && <RerouteModal />}
+      {dispatchAlert && <DispatchModal />}
       
       {/* ── Top Bar ─────────────────────────────────────────────── */}
       <header className="h-14 shrink-0 flex items-center justify-between px-4 border-b"

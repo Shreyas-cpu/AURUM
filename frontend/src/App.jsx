@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useStore } from './hooks/useStore';
+import DemoStageBanner from './components/DemoStageBanner';
 
 // Landing
 import Landing from './pages/Landing';
@@ -32,6 +33,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <DemoStageBanner />
       <Routes>
         {/* ── Landing / Role Selector ───────────────────────── */}
         <Route path="/" element={<Landing />} />

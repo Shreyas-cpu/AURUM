@@ -22,7 +22,17 @@ const generateLog = () => {
 export default function HospitalIncidentLog() {
   const [sortField, setSortField] = useState('time');
   const [filterSeverity, setFilterSeverity] = useState('all');
-  const log = generateLog();
+  const liveIncidents = useStore(s => s.liveIncidents);
+  const activeHosp = useStore(s => s.hospitals.find(h => h.id === s.activeHospitalId));
+  const diagnosis = useStore(s => s.diagnosis);
+  const live = liveIncidents.map(i => ({
+    id: i.incident_id, session: i.patient_code, severity: 5,
+    complaint: `${i.type} — ${i.location}`, hospital: activeHosp?.name || 'Assigning…',
+    transit_min: 7, survivability_score: diagnosis?.survivability_score ?? 0.66, shap_top: 'Heart Rate',
+    override: false, live: true,
+    time: new Date(i.reported_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  }));
+  const log = [...live, ...generateLog()];
 
   const filtered = log.filter(e => filterSeverity === 'all' || e.severity === parseInt(filterSeverity));
 
@@ -75,7 +85,7 @@ export default function HospitalIncidentLog() {
                   className="transition-colors"
                   onMouseEnter={e => e.currentTarget.style.background = '#151d26'}
                   onMouseLeave={ev => ev.currentTarget.style.background = i % 2 === 0 ? '#0f151c' : '#0d1117'}>
-                  <td className="px-4 py-3 font-mono text-xs text-aurum-text-sec whitespace-nowrap">{e.time}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-aurum-text-sec whitespace-nowrap">{e.live && <span className="mr-2 text-[9px] px-1.5 py-0.5 rounded font-bold" style={{ background: 'rgba(232,69,69,0.2)', color: '#e84545' }}>LIVE</span>}{e.time}</td>
                   <td className="px-4 py-3 font-mono text-xs font-semibold text-aurum-text whitespace-nowrap">{e.session}</td>
                   <td className="px-4 py-3"><SeverityBadge severity={e.severity} size="xs" /></td>
                   <td className="px-4 py-3 text-xs text-aurum-text-sec max-w-[200px] truncate">{e.complaint}</td>

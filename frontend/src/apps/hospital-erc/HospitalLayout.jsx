@@ -21,6 +21,8 @@ export default function HospitalLayout() {
   const activeHospitalId         = useStore(s => s.activeHospitalId);
   const mceActive                = useStore(s => s.mceActive);
   const notifications            = useStore(s => s.notifications);
+  const handover                 = useStore(s => s.handover);
+  const dismissHandover          = useStore(s => s.dismissHandover);
   const h                        = hospitals.find(x => x.id === activeHospitalId);
   const [notifOpen, setNotifOpen]= useState(false);
 
@@ -120,6 +122,35 @@ export default function HospitalLayout() {
           </button>
         </div>
       </aside>
+
+      {handover && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9998, background: 'rgba(0,0,0,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <div style={{ width: '100%', maxWidth: 600, background: '#0d1117', border: '2px solid #10b981', borderRadius: 18, padding: 28, boxShadow: '0 0 80px rgba(16,185,129,0.25)', color: '#e8ecef', fontFamily: 'Inter, sans-serif' }}>
+            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.14em', color: '#10b981', textTransform: 'uppercase' }}>Patient handover · incoming from {handover.ambulance}</div>
+            <div style={{ fontSize: 26, fontWeight: 900, margin: '6px 0 2px' }}>{handover.hospital_name}</div>
+            <div style={{ fontSize: 13, color: '#9aa8b6', marginBottom: 14 }}>
+              {handover.patient?.session_code} · {handover.patient?.age} y {handover.patient?.sex} · <b style={{ color: '#fca5a5' }}>{handover.diagnosis}</b>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, marginBottom: 14 }}>
+              {[['HR', handover.vitals?.heart_rate, '#e84545'], ['BP', `${handover.vitals?.systolic_bp}/${handover.vitals?.diastolic_bp}`, '#f59e0b'], ['SpO₂', `${handover.vitals?.spo2}%`, '#e84545'], ['SRS', `${Math.round((handover.survivability_score || 0) * 100)}%`, '#10b981']].map(([k, v, c]) => (
+                <div key={k} style={{ background: '#151d26', borderRadius: 10, padding: '8px 10px', textAlign: 'center' }}>
+                  <div style={{ fontSize: 9, color: '#7a8a9a', fontWeight: 700 }}>{k}</div>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: c }}>{v}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#7a8a9a', textTransform: 'uppercase', marginBottom: 4 }}>Care needed on arrival</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+              {(handover.care_needs || []).map(c => <span key={c} style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, background: 'rgba(16,185,129,0.12)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)' }}>{c}</span>)}
+            </div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#7a8a9a', textTransform: 'uppercase', marginBottom: 4 }}>Pre-hospital interventions</div>
+            <div style={{ fontSize: 12, color: '#c5d0db', marginBottom: 18 }}>{(handover.interventions || []).join(' · ')}</div>
+            <button onClick={dismissHandover} style={{ width: '100%', padding: '14px 0', borderRadius: 12, fontWeight: 900, fontSize: 16, background: 'rgba(16,185,129,0.2)', color: '#10b981', border: '2px solid rgba(16,185,129,0.5)', cursor: 'pointer' }}>
+              ACCEPT PATIENT
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── Main Content ────────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col overflow-hidden">
