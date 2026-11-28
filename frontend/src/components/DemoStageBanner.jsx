@@ -1,10 +1,17 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useStore } from '../hooks/useStore';
 
 // Floating narrator: shows which pipeline stage the live demo is in, on every screen.
 export default function DemoStageBanner() {
   const stage = useStore(s => s.simStage);
   const gate = useStore(s => s.gate);
+
+  // Once the presenter presses a glowing button, it stops glowing.
+  useEffect(() => {
+    const stopGlow = (e) => e.target.closest?.('.next-glow')?.classList.remove('next-glow');
+    document.addEventListener('click', stopGlow, true);
+    return () => document.removeEventListener('click', stopGlow, true);
+  }, []);
   if (!stage) return null;
   const { step, total, title, detail, done } = stage;
   const accent = done ? '#10b981' : '#e84545';
