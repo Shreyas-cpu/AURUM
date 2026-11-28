@@ -106,7 +106,7 @@ function HandoverScreen({ hospital, onConfirm }) {
           </div>
 
           <button onClick={() => { setConfirmed(true); onConfirm?.(); }}
-            className="w-full max-w-sm py-5 rounded-2xl font-black text-xl flex items-center justify-center gap-3"
+            className="w-full max-w-sm py-5 rounded-2xl font-black text-xl flex items-center justify-center gap-3 next-glow"
             style={{ background: 'rgba(16,185,129,0.2)', color: '#10b981', border: '2px solid rgba(16,185,129,0.5)' }}>
             <CheckCircle size={28} />
             CONFIRM HANDOVER
@@ -328,7 +328,7 @@ export default function AmbulanceMain() {
   const simStage = useStore(s => s.simStage);
   const setStatus = (st) => updateAmbulanceStatus(activeAmbId, st);
   if (status === 'at_hospital') {
-    return <HandoverScreen hospital={hospital} onConfirm={() => setTimeout(() => setStatus('idle'), 2000)} />;
+    return <HandoverScreen hospital={hospital} onConfirm={() => { useStore.getState().sendAdvance('accept_patient'); setTimeout(() => setStatus('idle'), 2000); }} />;
   }
 
   if (simStage && (status === 'en_route_to_scene' || status === 'on_scene')) {

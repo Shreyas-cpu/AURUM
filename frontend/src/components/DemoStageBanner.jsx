@@ -4,6 +4,7 @@ import { useStore } from '../hooks/useStore';
 // Floating narrator: shows which pipeline stage the live demo is in, on every screen.
 export default function DemoStageBanner() {
   const stage = useStore(s => s.simStage);
+  const gate = useStore(s => s.gate);
   if (!stage) return null;
   const { step, total, title, detail, done } = stage;
   const accent = done ? '#10b981' : '#e84545';
@@ -31,6 +32,11 @@ export default function DemoStageBanner() {
       </div>
       <div style={{ fontSize: 15, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</div>
       <div style={{ fontSize: 12, color: '#9aa8b6', marginTop: 2 }}>{detail}</div>
+      {gate?.hint && !done && (
+        <div className="next-glow-text" style={{ fontSize: 13, fontWeight: 800, color: '#facc15', marginTop: 6 }}>
+          👉 Your turn — {gate.hint}
+        </div>
+      )}
     </div>
   );
 }

@@ -145,7 +145,7 @@ export default function HospitalLayout() {
             </div>
             <div style={{ fontSize: 10, fontWeight: 700, color: '#7a8a9a', textTransform: 'uppercase', marginBottom: 4 }}>Pre-hospital interventions</div>
             <div style={{ fontSize: 12, color: '#c5d0db', marginBottom: 18 }}>{(handover.interventions || []).join(' · ')}</div>
-            <button onClick={dismissHandover} style={{ width: '100%', padding: '14px 0', borderRadius: 12, fontWeight: 900, fontSize: 16, background: 'rgba(16,185,129,0.2)', color: '#10b981', border: '2px solid rgba(16,185,129,0.5)', cursor: 'pointer' }}>
+            <button className="next-glow" onClick={dismissHandover} style={{ width: '100%', padding: '14px 0', borderRadius: 12, fontWeight: 900, fontSize: 16, background: 'rgba(16,185,129,0.2)', color: '#10b981', border: '2px solid rgba(16,185,129,0.5)', cursor: 'pointer' }}>
               ACCEPT PATIENT
             </button>
           </div>

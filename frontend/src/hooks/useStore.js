@@ -245,8 +245,10 @@ export const useStore = create((set, get) => ({
   diagnosis: null,
   dispatchAlert: null,
   handover: null,
-  dismissDispatchAlert: () => set({ dispatchAlert: null }),
-  dismissHandover: () => set({ handover: null }),
+  gate: null,   // {name, hint} while the demo waits for the presenter to press the glowing button
+  sendAdvance: (name) => { const ws = get().ws; if (ws) ws.emit('sim:advance', { gate: name }); },
+  dismissDispatchAlert: () => { get().sendAdvance('accept_dispatch'); set({ dispatchAlert: null }); },
+  dismissHandover: () => { get().sendAdvance('accept_patient'); set({ handover: null }); },
 
   initStore: () => {
     // Try to fetch from backend, but don't fail if unavailable
@@ -382,6 +384,7 @@ export const useStore = create((set, get) => ({
           });
         });
         // ── Live demo pipeline events ──
+        socket.on('sim:gate', (d) => set({ gate: d.name ? d : null }));
         socket.on('sim:stage', (d) => set({
           simStage: d,
           ...(d.step === 1 ? { handover: null, diagnosis: null, dispatchAlert: null } : {}),

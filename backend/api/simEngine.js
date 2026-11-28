@@ -58,7 +58,7 @@ function emitAndRemember(io, ev, payload) {
 }
 
 export const replaySim01 = (socket) => {
-  const order = ['incident:logged', 'sim:stage', 'routing:decision', 'ambulance:status', 'routeLoc', 'routing:reroute', 'lastLoc', 'vitals:update', 'diagnosis:update', 'handover:complete', 'hospital:status_update'];
+  const order = ['incident:logged', 'sim:stage', 'sim:gate', 'routing:decision', 'ambulance:status', 'routeLoc', 'routing:reroute', 'lastLoc', 'vitals:update', 'diagnosis:update', 'handover:complete', 'hospital:status_update'];
   for (const key of order) {
     const payload = replay[key];
     if (!payload) continue;
@@ -133,10 +133,26 @@ const TOTAL_STAGES = 7;
 const stage = (io, step, title, detail, extra = {}) =>
   emitAndRemember(io, 'sim:stage', { step, total: TOTAL_STAGES, title, detail, at: Date.now(), ...extra });
 
+// Presenter-driven gates: the scenario pauses until a client presses the glowing button
+// (emits 'sim:advance'), or until the safety timeout so an unattended run still finishes.
+const gates = {};
+const sleep = (ms) => new Promise(resolve => timers.push(setTimeout(resolve, ms)));
+const gate = (io, name, hint, timeoutMs = 30000) => new Promise(resolve => {
+  const done = () => {
+    if (!gates[name]) return;
+    delete gates[name];
+    emitAndRemember(io, 'sim:gate', { name: null });
+    resolve();
+  };
+  gates[name] = done;
+  emitAndRemember(io, 'sim:gate', { name, hint });
+  timers.push(setTimeout(done, timeoutMs));
+});
+export const advanceSim01 = (name) => { if (gates[name]) gates[name](); };
+
 export const runSim01 = (io) => {
   console.log("▶️ Initiating Sim_01: Severe Heart Attack (Myocardial Infarction)");
 
-  // Re-running restarts the scenario
   if (ActiveSimulations.size > 0 || timers.length > 0) stopSim01();
   ActiveSimulations.set("Sim_01", true);
   Object.keys(replay).forEach(k => delete replay[k]);
@@ -161,25 +177,21 @@ export const runSim01 = (io) => {
     reported_at: new Date().toISOString(),
   };
 
-  const later = (ms, fn) => {
-    timers.push(setTimeout(async () => {
-      try { await fn(); } catch (e) { console.error('Sim_01 step failed:', e); }
-    }, ms));
-  };
   const stopAnim = (key) => { const a = ActiveSimulations.get(key); if (a && a !== true) clearInterval(a); };
   const status = (st, hid) => emitAndRemember(io, 'ambulance:status', { ambulance_id: MOCK_AMBULANCE.id, status: st, assigned_hospital_id: hid });
 
   const routeToScenePromise = getRoute(MOCK_AMBULANCE.current_lat, MOCK_AMBULANCE.current_lng, sceneLat, sceneLng);
   const routeToH2Promise = getRoute(sceneLat, sceneLng, h2.lat, h2.lng);
 
-  // STAGE 1 — incident logged (T+0)
-  stage(io, 1, 'Incident reported', '112 call logged: suspected heart attack, Shivajinagar. Hospital incident log updated.');
-  emitAndRemember(io, 'incident:logged', incident);
+  (async () => {
+    // STAGE 1 — incident logged
+    stage(io, 1, 'Incident reported', '112 call logged: suspected heart attack, Shivajinagar. Hospital incident log updated.');
+    emitAndRemember(io, 'incident:logged', incident);
+    await sleep(3000);
 
-  // STAGE 2 — ambulance notified & dispatched (T+3s)
-  later(3000, async () => {
+    // STAGE 2 — ambulance notified; wait for the driver to accept
     const routeToScene = await routeToScenePromise;
-    stage(io, 2, 'Ambulance notified', 'Nearest unit AMB-002 dispatched. Alert sent to the driver.');
+    stage(io, 2, 'Ambulance notified', 'Nearest unit AMB-002 dispatched. Waiting for the driver to accept.');
     emitAndRemember(io, 'routing:decision', {
       sim_id: "Sim_01",
       patient_id: MOCK_PATIENT.id,
@@ -198,24 +210,20 @@ export const runSim01 = (io) => {
     });
     status('en_route_to_scene', h2.id);
     io.emit('ambulance:dispatch_alert', { incident, ambulance_id: MOCK_AMBULANCE.id, eta_min: 4 });
-  });
+    await gate(io, 'accept_dispatch', 'Ambulance screen: tap the glowing ACCEPT & GO button');
 
-  // STAGE 3 — driving to the patient (T+5s → T+17s)
-  later(5000, async () => {
-    const routeToScene = await routeToScenePromise;
+    // STAGE 3 — driving to the patient
     stage(io, 3, 'Ambulance en route to patient', 'Live GPS tracking on real roads, synced to every screen.');
     ActiveSimulations.set("Sim_01_Anim1", animateAmbulance(io, MOCK_AMBULANCE.id, routeToScene, 12000));
-  });
-
-  // STAGE 4 — patient on board (T+17s)
-  later(17000, async () => {
+    await sleep(12000);
     stopAnim("Sim_01_Anim1");
+
+    // STAGE 4 — patient on board
     stage(io, 4, 'Patient on board', 'Paramedics load the patient and attach the monitor sensors.');
     status('on_scene', h2.id);
-  });
+    await sleep(4000);
 
-  // STAGE 5 — transport to nearest hospital + live diagnosis (T+21s → T+31s)
-  later(21000, async () => {
+    // STAGE 5 — transport to nearest hospital + live diagnosis
     const routeToH2 = await routeToH2Promise;
     stage(io, 5, 'Transport to nearest hospital · live diagnosis', 'Vitals stream from the monitor while APEX diagnoses the patient.');
     status('en_route_to_hospital', h2.id);
@@ -242,11 +250,9 @@ export const runSim01 = (io) => {
     }, 3000));
 
     emitAndRemember(io, 'diagnosis:update', { patient_id: MOCK_PATIENT.id, phase: 'vitals', progress: 25, label: 'Vitals captured from monitor' });
-  });
-  later(25000, async () => {
+    await sleep(4000);
     emitAndRemember(io, 'diagnosis:update', { patient_id: MOCK_PATIENT.id, phase: 'apex', progress: 65, label: 'APEX analysing vitals, ECG pattern and history' });
-  });
-  later(30000, async () => {
+    await sleep(5000);
     emitAndRemember(io, 'diagnosis:update', {
       patient_id: MOCK_PATIENT.id, phase: 'complete', progress: 100,
       label: 'Diagnosis: acute anterior STEMI — needs cath lab + cardiologist',
@@ -256,10 +262,9 @@ export const runSim01 = (io) => {
       survivability_score: 0.74,
       shap_explanation: { heart_rate: 0.24, spo2: 0.19, systolic_bp: 0.14, age: 0.11 },
     });
-  });
+    await sleep(1500);
 
-  // STAGE 6 — diagnosis complete → reroute to best match, from the live position (T+31s)
-  later(31000, async () => {
+    // STAGE 6 — reroute from the live position; wait for the driver to acknowledge
     const from = { ...simState.pos };
     const routeToH1 = await getRoute(from.lat, from.lng, h1.lat, h1.lng);
     stopAnim("Sim_01_Anim2");
@@ -278,11 +283,11 @@ export const runSim01 = (io) => {
       patient: MOCK_PATIENT,
       ambulance: { ...MOCK_AMBULANCE, route: routeToH1, current_lat: now.lat, current_lng: now.lng, assigned_hospital_id: h1.id }
     });
+    await gate(io, 'ack_reroute', 'Ambulance screen: tap the glowing ACKNOWLEDGE button');
     ActiveSimulations.set("Sim_01_Anim3", animateAmbulance(io, MOCK_AMBULANCE.id, routeToH1, 14000));
-  });
+    await sleep(14000);
 
-  // STAGE 7 — arrival & handover (T+46s)
-  later(46000, async () => {
+    // STAGE 7 — arrival & handover; wait for the hospital to accept
     stopAnim("Sim_01_Vitals");
     stage(io, 7, 'Arrived — handover to hospital', 'Patient details and diagnosis handed over to the Ruby Hall team.');
     emitAndRemember(io, 'ambulance:location_broadcast', { ambulance_id: MOCK_AMBULANCE.id, lat: h1.lat, lng: h1.lng });
@@ -291,18 +296,18 @@ export const runSim01 = (io) => {
       hospital_id: h1.id, hospital_name: h1.name, incident_id: incident.incident_id,
       patient: MOCK_PATIENT, diagnosis: 'Acute anterior STEMI',
       care_needs: ['Cath lab (immediate)', 'Cardiologist', 'ICU bed'],
-      vitals: { heart_rate: 144, systolic_bp: MOCK_PATIENT.systolic_bp, diastolic_bp: MOCK_PATIENT.diastolic_bp, spo2: 89.6, gcs_score: MOCK_PATIENT.gcs_score },
+      vitals: { heart_rate: Math.round(hr), systolic_bp: MOCK_PATIENT.systolic_bp, diastolic_bp: MOCK_PATIENT.diastolic_bp, spo2: parseFloat(spo2.toFixed(1)), gcs_score: MOCK_PATIENT.gcs_score },
       survivability_score: 0.74,
       interventions: ['Aspirin 300 mg', 'IV access x2', 'Oxygen 4 L/min', '12-lead ECG sent'],
       ambulance: MOCK_AMBULANCE.call_sign, handed_at: new Date().toISOString(),
     });
     emitAndRemember(io, 'hospital:status_update', { id: h1.id, message: "ARRIVED: Cath lab team on standby." });
-    console.log("📣 Arrived at Ruby Hall — handover sent");
-  });
-  later(50000, async () => {
+    await gate(io, 'accept_patient', 'Hospital screen: tap the glowing ACCEPT PATIENT button');
+
     stage(io, 7, 'Handover complete', 'Incident INC-2026-0147 closed. Patient accepted by Ruby Hall Clinic.', { done: true });
-  });
-  later(52000, async () => { stopSim01(); });
+    await sleep(2000);
+    stopSim01();
+  })().catch(e => console.error('Sim_01 failed:', e));
 
   return { success: true, session: "Sim_01_Active" };
 };
@@ -310,6 +315,7 @@ export const runSim01 = (io) => {
 export const stopSim01 = () => {
   timers.forEach(clearTimeout);
   timers.length = 0;
+  Object.keys(gates).forEach(k => delete gates[k]);
   for (const value of ActiveSimulations.values()) {
     if (value && value !== true) clearInterval(value);
   }

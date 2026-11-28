@@ -25,7 +25,12 @@ A floating **stage banner** (7 steps) appears on every screen so the audience al
    - Window B: `/app/ambulance` → log in as **AMB-002**, any 4-digit PIN
    - Window C: `/app/monitor`
 3. Open the landing page (`/`) in a 4th tab/window. Click **Run → Log Incident**.
-4. Narrate along with the stage banner. Tap *Accept & Go* (step 2), *Acknowledge* (step 6), *Accept patient* / *Confirm handover* (step 7).
+4. **Presenter-driven:** the demo pauses at 3 points and waits for you to press the **glowing yellow button** (the banner also says "👉 Your turn — …"):
+   - Landing: **Run** → **Log Incident** (both glow)
+   - Step 2 — Ambulance window: **ACCEPT & GO**
+   - Step 6 — Ambulance window: **ACKNOWLEDGE** (route-changed popup)
+   - Step 7 — Hospital window **ACCEPT PATIENT** *or* Ambulance window **CONFIRM HANDOVER** (either one finishes the demo)
+   If nobody presses within 30 s the demo continues by itself (safety net), so don't dawdle.
 5. Re-running restarts the scenario. A window opened/refreshed mid-run catches up automatically.
 
 ## Talking points per stage

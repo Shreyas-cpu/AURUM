@@ -103,7 +103,7 @@ export default function AmbulanceLayout() {
           ID {dispatchAlert?.incident?.incident_id} · ETA {dispatchAlert?.eta_min} min
         </p>
         <button onClick={dismissDispatchAlert}
-          className="w-full py-4 text-white font-bold text-xl rounded-xl"
+          className="w-full py-4 text-white font-bold text-xl rounded-xl next-glow"
           style={{ background: '#e84545', boxShadow: '0 0 20px rgba(232,69,69,0.5)' }}>
           ACCEPT &amp; GO
         </button>
@@ -125,8 +125,8 @@ export default function AmbulanceLayout() {
           {rerouteNotification?.message || "New destination assigned."}
         </p>
         <button 
-          onClick={() => dismissNotification(rerouteNotification.id)}
-          className="w-full py-4 bg-red-600 hover:bg-red-500 text-white font-bold text-xl rounded-xl transition-all shadow-[0_0_20px_rgba(220,38,38,0.5)]"
+          onClick={() => { useStore.getState().sendAdvance('ack_reroute'); dismissNotification(rerouteNotification.id); }}
+          className="w-full py-4 bg-red-600 hover:bg-red-500 text-white font-bold text-xl rounded-xl transition-all next-glow"
         >
           ACKNOWLEDGE
         </button>

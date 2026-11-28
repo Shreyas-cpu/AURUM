@@ -75,7 +75,7 @@ export default function Landing() {
             toast.dismiss(t.id); 
             triggerSimBackend(); 
           }} 
-          className="mt-2 bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-xs font-bold transition-all"
+          className="mt-2 bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-xs font-bold transition-all next-glow"
         >
           Log Incident
         </button>
@@ -112,7 +112,7 @@ export default function Landing() {
             </select>
             <button 
               onClick={handleSim01} 
-              className="bg-red-500/20 text-red-400 hover:bg-red-500/40 px-2 py-0.5 rounded text-xs font-bold flex items-center gap-1 transition-all"
+              className="bg-red-500/20 text-red-400 hover:bg-red-500/40 px-2 py-0.5 rounded text-xs font-bold flex items-center gap-1 transition-all next-glow"
             >
               <Play size={10} /> Run
             </button>
