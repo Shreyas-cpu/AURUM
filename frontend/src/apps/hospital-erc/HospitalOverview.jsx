@@ -426,16 +426,19 @@ export default function HospitalOverview() {
   const addNotification  = useStore(s => s.addNotification);
   const [selectedPatient, setSelectedPatient] = useState(null);
 
-  const incomingAmbs = ambulances.filter(a => a.assigned_hospital_id === activeHospitalId && a.status === 'en_route_to_hospital');
+  const simStage         = useStore(s => s.simStage);
+  const liveIncident     = useStore(s => s.liveIncidents[0]);
+
+  // Only patients who are actually on board an ambulance heading to (or at) this hospital are shown.
+  const incomingAmbs = ambulances.filter(a => a.assigned_hospital_id === activeHospitalId && ['en_route_to_hospital', 'at_hospital'].includes(a.status));
   const incomingPatients = incomingAmbs.map(a => ({
     ambulance: a,
     patient: patients.find(p => p.id === a.active_patient_id),
   })).filter(x => x.patient);
 
-  // Always show at least the demo patient card for presentation
-  const displayQueue = incomingPatients.length > 0
-    ? incomingPatients
-    : patients[0] ? [{ ambulance: ambulances[0], patient: patients[0] }] : [];
+  const displayQueue = incomingPatients;
+  // Use the live store object (not a stale snapshot) for the selected / first incoming patient
+  const shownPatient = displayQueue.find(x => x.patient.id === selectedPatient?.id)?.patient || displayQueue[0]?.patient;
 
   if (!h) return null;
 
@@ -512,10 +515,24 @@ export default function HospitalOverview() {
       </div>
 
       {/* ── RIGHT: Patient Detail Sidebar ───────────────────────── */}
-      <PatientDetailPanel
-        patient={selectedPatient || patients[0]}
-        hospital={h}
-      />
+      {shownPatient ? (
+        <PatientDetailPanel patient={shownPatient} hospital={h} />
+      ) : (
+        <div className="flex flex-col items-center justify-center text-center px-6 border-l shrink-0"
+          style={{ width: 340, borderColor: '#1e2d3d', background: '#0a0f15' }}>
+          <div className="text-4xl mb-3">🚑</div>
+          <div className="text-sm font-bold text-aurum-text mb-1">No patient on board yet</div>
+          {liveIncident && simStage ? (
+            <div className="text-[11px] leading-relaxed text-aurum-text-ter">
+              Incident <span className="font-mono" style={{ color: '#e8ecef' }}>{liveIncident.incident_id}</span>:<br />
+              {liveIncident.type}, {liveIncident.location}.<br />
+              Ambulance is responding. Patient details and vitals appear here once the patient is picked up.
+            </div>
+          ) : (
+            <div className="text-[11px] text-aurum-text-ter">Patient details appear here when an ambulance is bringing a patient to this hospital.</div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

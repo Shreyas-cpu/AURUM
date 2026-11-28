@@ -153,6 +153,39 @@ function SetupScreen({ onConnect }) {
   );
 }
 
+// ─── Awaiting Patient (sensors not attached yet) ─────────────────────────────
+function AwaitingPatientScreen({ step, onConnect }) {
+  const copy = !step
+    ? { title: 'No patient connected', sub: 'Waiting for an incident dispatch…' }
+    : step <= 2
+      ? { title: 'Awaiting dispatch', sub: 'Ambulance is being assigned. Sensors are off.' }
+      : step === 3
+        ? { title: 'Ambulance en route to patient', sub: 'Vitals will start once the patient is on board and sensors are attached.' }
+        : { title: 'Patient on board', sub: 'Attaching sensors… vitals will appear in a moment.' };
+  return (
+    <div className="flex h-full items-center justify-center" style={{ background: '#000', color: '#e8ecef', fontFamily: 'Inter, sans-serif' }}>
+      <div className="text-center px-8" style={{ maxWidth: 460 }}>
+        <div className="relative mx-auto mb-6" style={{ width: 84, height: 84 }}>
+          <span className="absolute inset-0 rounded-full animate-ping" style={{ background: step === 4 ? 'rgba(245,158,11,0.25)' : 'rgba(74,90,106,0.25)' }} />
+          <span className="absolute inset-0 rounded-full flex items-center justify-center text-3xl"
+            style={{ background: '#0a1118', border: `2px solid ${step === 4 ? '#f59e0b' : '#1e2d3d'}` }}>
+            {step === 4 ? '🩺' : '📡'}
+          </span>
+        </div>
+        <div className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: '#4a5a6a' }}>AURUM Patient Monitor · Standby</div>
+        <div className="text-2xl font-black mb-2">{copy.title}</div>
+        <div className="text-sm" style={{ color: '#7a8a9a' }}>{copy.sub}</div>
+        {!step && (
+          <button onClick={onConnect} className="mt-6 text-[11px] px-3 py-2 rounded-lg"
+            style={{ background: '#151d26', color: '#7a8a9a', border: '1px solid #1e2d3d' }}>
+            Connect demo patient manually
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Monitor Display ─────────────────────────────────────────────────────
 export default function PatientMonitor() {
   const patients   = useStore(s => s.patients);
@@ -160,6 +193,11 @@ export default function PatientMonitor() {
   const activePatId = useStore(s => s.activePatientId);
   const vitalsHist = useStore(s => s.vitalsHistory);
   const [sessionActive, setSessionActive] = useState(false);
+  const simStage = useStore(s => s.simStage);
+  const activeAmbId = useStore(s => s.activeAmbulanceId);
+  const [manualConnect, setManualConnect] = useState(false);
+  // Sensors are only attached once the patient is on board (demo step 4) and vitals stream from step 5.
+  const patientConnected = manualConnect || (!!simStage && simStage.step >= 5);
 
   useEffect(() => {
     if (activePatId) {
@@ -169,7 +207,7 @@ export default function PatientMonitor() {
   const [lastSync, setLastSync] = useState(new Date());
 
   // Start live vitals stream once session is active
-  useVitalsStream(sessionActive ? activePatId : null, 3000);
+  useVitalsStream(sessionActive && patientConnected ? activePatId : null, 3000);
 
   useEffect(() => {
     if (sessionActive) {
@@ -180,6 +218,10 @@ export default function PatientMonitor() {
 
   if (!sessionActive) {
     return <SetupScreen onConnect={() => setSessionActive(true)} />;
+  }
+
+  if (!patientConnected) {
+    return <AwaitingPatientScreen step={simStage?.step ?? 0} onConnect={() => setManualConnect(true)} />;
   }
 
   const patient = patients.find(p => p.id === activePatId);
@@ -206,7 +248,7 @@ export default function PatientMonitor() {
             <div className="font-mono text-base font-black mt-0.5" style={{ color: '#e8ecef' }}>{patient.session_code}</div>
           </div>
           <div className="text-right">
-            <div className="text-[9px] font-mono" style={{ color: '#4a5a6a' }}>AMB-001</div>
+            <div className="text-[9px] font-mono" style={{ color: '#4a5a6a' }}>{(activeAmbId || 'amb-001').toUpperCase()}</div>
             <div className="text-[8px] font-mono mt-0.5" style={{ color: '#2a3d55' }}>Last sync: {lastSync.toLocaleTimeString()}</div>
           </div>
         </div>

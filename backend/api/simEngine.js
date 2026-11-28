@@ -8,7 +8,8 @@ export const MOCK_AMBULANCE = {
   current_lat: 18.5204,
   current_lng: 73.8567,
   status: "en_route_to_scene",
-  type: "ALS"
+  type: "ALS",
+  active_patient_id: "P-SIM-01"
 };
 
 export const MOCK_HOSPITALS = [
