@@ -114,10 +114,12 @@ export const useStore = create((set, get) => ({
   activeAmbulanceId: 'amb-001',
   setActiveAmbulanceId: (id) => set({ activeAmbulanceId: id }),
 
-  updateAmbulanceLocation: async (ambulanceId, lat, lng, preventSync = false) => {
+  updateAmbulanceLocation: async (ambulanceId, lat, lng, preventSync = false, metadata = {}) => {
     set(state => ({
       ambulances: state.ambulances.map(a =>
-        a.id === ambulanceId ? { ...a, current_lat: lat, current_lng: lng, last_location_update: new Date().toISOString() } : a
+        a.id === ambulanceId
+          ? { ...a, ...metadata, current_lat: lat, current_lng: lng, last_location_update: new Date().toISOString() }
+          : a
       ),
     }));
     if(preventSync) return; // Sync to DB via HTTP
@@ -133,7 +135,9 @@ export const useStore = create((set, get) => ({
           body: JSON.stringify({ lat, lng })
         });
       }
-    } catch(e) {}
+    } catch(e) {
+      console.warn('Failed to sync ambulance location', e);
+    }
   },
 
   updateAmbulanceStatus: (ambulanceId, status) => set(state => ({
@@ -279,16 +283,93 @@ export const useStore = create((set, get) => ({
         });
         socket.on('ambulance:location_broadcast', (data) => {
           console.log('[AURUM] 🚑 Ambulance Location Update:', data);
-          get().updateAmbulanceLocation(data.ambulance_id, data.lat, data.lng, true);
+          // Only merge fields that were actually sent — spreading `undefined` would wipe the route line every tick
+          get().updateAmbulanceLocation(data.ambulance_id, data.lat, data.lng, true, {
+            ...(data.route && { route: data.route }),
+            ...(data.assigned_hospital_id && { assigned_hospital_id: data.assigned_hospital_id }),
+          });
+        });
+        socket.on('ambulance:status', (data) => {
+          console.log('[AURUM] 🚑 Ambulance Status Update:', data);
+          set(state => ({
+            ambulances: state.ambulances.map(a =>
+              a.id === data.ambulance_id
+                ? { ...a, status: data.status, assigned_hospital_id: data.assigned_hospital_id ?? a.assigned_hospital_id }
+                : a
+            )
+          }));
         });
         socket.on('routing:decision', (data) => {
           console.log('[AURUM] 🧠 APEX/NEXUS Routing Decision:', data);
+          set(state => {
+            const nextHospitals = data.assigned_hospital && !state.hospitals.some(h => h.id === data.assigned_hospital.id)
+              ? [data.assigned_hospital, ...state.hospitals]
+              : state.hospitals;
+            const nextPatients = data.patient && !state.patients.some(p => p.id === data.patient.id)
+              ? [{ ...data.patient, assigned_hospital_id: data.routed_to_hospital_id }, ...state.patients]
+              : state.patients.map(p => p.id === data.patient_id ? { ...p, assigned_hospital_id: data.routed_to_hospital_id, survivability_score: data.survivability_score } : p);
+            const nextAmbulances = data.ambulance && !state.ambulances.some(a => a.id === data.ambulance.id)
+              ? [{
+                  ...data.ambulance,
+                  current_lat: data.ambulance.current_lat ?? data.ambulance.lat,
+                  current_lng: data.ambulance.current_lng ?? data.ambulance.lng,
+                  status: data.ambulance.status || 'en_route_to_scene',
+                }, ...state.ambulances]
+              : state.ambulances.map(a => a.id === data.ambulance?.id ? { ...a, ...data.ambulance } : a);
+
+            return {
+              hospitals: nextHospitals,
+              patients: nextPatients,
+              ambulances: nextAmbulances,
+              activePatientId: data.patient_id || state.activePatientId,
+              activeAmbulanceId: data.ambulance?.id || state.activeAmbulanceId,
+              activeHospitalId: data.routed_to_hospital_id || state.activeHospitalId,
+            };
+          });
           get().addRoutingEvent(data);
           get().updatePatientRouting(data.patient_id, data.routed_to_hospital_id, data.survivability_score);
           get().addNotification({
             type: 'alert',
             title: 'Incoming Dispatch',
             message: `Patient ${data.patient_code || data.patient_id} routed to ${data.hospital_name || data.routed_to_hospital_id}.`,
+          });
+        });
+        socket.on('routing:reroute', (data) => {
+          console.log('[AURUM] 🔁 NEXUS Reroute:', data);
+          set(state => {
+            const nextHospitals = data.new_assigned_hospital && !state.hospitals.some(h => h.id === data.new_assigned_hospital.id)
+              ? [data.new_assigned_hospital, ...state.hospitals]
+              : state.hospitals;
+            const nextPatients = state.patients.map(p =>
+              p.id === data.patient_id
+                ? { ...p, assigned_hospital_id: data.routed_to_hospital_id, survivability_score: data.survivability_score }
+                : p
+            );
+            const nextAmbulances = state.ambulances.map(a =>
+              a.id === data.ambulance?.id
+                ? {
+                    ...a,
+                    ...data.ambulance,
+                    current_lat: data.ambulance.current_lat ?? a.current_lat,
+                    current_lng: data.ambulance.current_lng ?? a.current_lng,
+                    status: 'en_route_to_hospital',
+                    assigned_hospital_id: data.routed_to_hospital_id,
+                  }
+                : a
+            );
+
+            return {
+              hospitals: nextHospitals,
+              patients: nextPatients,
+              ambulances: nextAmbulances,
+              activeHospitalId: data.routed_to_hospital_id || state.activeHospitalId,
+            };
+          });
+          get().addRoutingEvent({ ...data, event_type: 'reroute' });
+          get().addNotification({
+            type: 'critical',
+            title: 'Route Changed',
+            message: data.reason || `Patient ${data.patient_code || data.patient_id} rerouted to ${data.hospital_name}.`,
           });
         });
         socket.on('mce:triggered', (data) => {

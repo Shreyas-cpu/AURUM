@@ -37,8 +37,8 @@ export default function AmbulanceMCE() {
           event_id: `MCE-${Date.now()}`,
           patients: unrouted.map(p => ({
             patient_id: p.id,
-            patient_lat: p.lat || 19.0400,
-            patient_lng: p.lng || 72.8500,
+            patient_lat: p.lat || 18.5204,
+            patient_lng: p.lng || 73.8567,
             patient_code: p.session_code || p.id,
             apex_output: {
               needs_icu: p.heart_rate > 120 || p.spo2 < 90,

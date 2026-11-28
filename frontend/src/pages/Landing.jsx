@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Toaster, toast } from 'react-hot-toast';
-import { Activity, Ambulance, Monitor, ChevronRight, Zap, Shield, Play } from 'lucide-react';
+import { Activity, Ambulance, Monitor, ChevronRight, Shield, Play } from 'lucide-react';
 
 function PulsingDot({ color = '#10b981' }) {
   return (
@@ -105,11 +105,6 @@ export default function Landing() {
         </div>
 
         <div className="flex items-center gap-4">
-          {/* Hackathon badge */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider" style={{ background: 'rgba(139,92,246,0.1)', color: '#8b5cf6', border: '1px solid rgba(139,92,246,0.25)' }}>
-            <Zap size={10} />
-            IGNISIA · HC03 · Healthcare Track
-          </div>
           {/* Simulation Control */}
           <div className="flex items-center gap-2 bg-[#1a1f24] border border-[#2e3d4d] px-2 py-1 rounded-md">
             <select className="bg-transparent text-xs text-white outline-none cursor-pointer">
@@ -224,7 +219,6 @@ export default function Landing() {
             { label: 'APEX Engine', value: 'XGBoost v2.1', color: '#8b5cf6' },
             { label: 'NEXUS Router', value: 'ILP Optimizer', color: '#06b6d4' },
             { label: 'Hospitals in Grid', value: '10 Seeded', color: '#10b981' },
-            { label: 'Region', value: 'Mumbai Metro', color: '#f59e0b' },
           ].map(({ label, value, color }) => (
             <div key={label} className="flex items-center gap-2">
               <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: '#4a5a6a' }}>{label}:</span>
